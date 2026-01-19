@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Madhan Super Market - Billing</title>
+<script src="https://unpkg.com/@ericblade/quagga2/dist/quagga.min.js"></script>
+
+<style>
+body { margin:0; font-family:Arial; background:#f2f2f2; }
+header {
+    background:#2e7d32; color:white; padding:15px;
+    text-align:center; font-size:24px;
+}
+.container { display:flex; height:calc(100vh - 70px); }
+.left,.right { width:50%; padding:10px; box-sizing:border-box; }
+.left { background:black; color:white; }
+.card {
+    background:white; padding:15px; border-radius:8px;
+    margin-bottom:10px;
+}
+input,button {
+    padding:6px; margin:4px 0;
+}
+button {
+    background:#2e7d32; color:white;
+    border:none; cursor:pointer;
+}
+button.red { background:#c62828; }
+button.gray { background:#555; }
+table {
+    width:100%; border-collapse:collapse; margin-top:10px;
+}
+th,td {
+    border:1px solid #ccc; padding:6px;
+    text-align:center;
+}
+.total {
+    font-size:18px; font-weight:bold;
+    text-align:right; margin-top:10px;
+}
+.qty-btn {
+    padding:2px 6px; margin:0 3px;
+}
+</style>
+</head>
+
+<body>
+
+<header>🛒 Madhan Super Market</header>
+
+<div class="container">
+
+<!-- SCANNER -->
+<div class="left">
+    <h3>Barcode Scanner</h3>
+    <div id="scanner"></div>
+</div>
+
+<!-- RIGHT -->
+<div class="right">
+
+<!-- ADD PRODUCT -->
+<div class="card">
+    <h3>Add Product</h3>
+    <input id="pcode" placeholder="Barcode"><br>
+    <input id="pname" placeholder="Product Name"><br>
+    <input id="pprice" type="number" placeholder="Price"><br>
+    <button onclick="addProduct()">Add Product</button>
+</div>
+
+<!-- BILL -->
+<div class="card">
+    <h3>Bill / Cart</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Item</th>
+                <th>Price</th>
+                <th>Qty</th>
+                <th>Total</th>
+                <th>❌</th>
+            </tr>
+        </thead>
+        <tbody id="cartBody"></tbody>
+    </table>
+
+    <div class="total">Grand Total ₹ <span id="grand">0</span></div>
+
+    <button class="gray" onclick="printBill()">🖨 Print Bill</button>
+    <button class="red" onclick="clearCart()">Clear</button>
+</div>
+
+</div>
+</div>
+
+<script>
+let products = JSON.parse(localStorage.getItem("products")) || {};
+let cart = JSON.parse(localStorage.getItem("cart")) || {};
+
+function saveData(){
+    localStorage.setItem("products", JSON.stringify(products));
+    localStorage.setItem("cart", JSON.stringify(cart));
+}
+
+function addProduct(){
+    let code=pcode.value, name=pname.value, price=+pprice.value;
+    if(!code||!name||!price){ alert("Fill all"); return;}
+    products[code]={name,price};
+    saveData();
+    alert("Product Added ✅");
+    pcode.value=pname.value=pprice.value="";
+}
+
+function addToCart(code){
+    if(!products[code]) return;
+    if(cart[code]){
+        cart[code].qty++;
+    }else{
+        cart[code]={...products[code], qty:1};
+    }
+    saveData();
+    renderCart();
+}
+
+function changeQty(code,val){
+    cart[code].qty += val;
+    if(cart[code].qty <= 0) delete cart[code];
+    saveData();
+    renderCart();
+}
+
+function removeItem(code){
+    delete cart[code];
+    saveData();
+    renderCart();
+}
+
+function clearCart(){
+    if(confirm("Clear cart?")){
+        cart={};
+        saveData();
+        renderCart();
+    }
+}
+
+function renderCart(){
+    let html="", grand=0;
+    for(let c in cart){
+        let p=cart[c];
+        let total=p.qty*p.price;
+        grand+=total;
+        html+=`
+        <tr>
+            <td>${p.name}</td>
+            <td>₹${p.price}</td>
+            <td>
+                <button class="qty-btn" onclick="changeQty('${c}',-1)">−</button>
+                ${p.qty}
+                <button class="qty-btn" onclick="changeQty('${c}',1)">+</button>
+            </td>
+            <td>₹${total}</td>
+            <td><button class="red" onclick="removeItem('${c}')">X</button></td>
+        </tr>`;
+    }
+    cartBody.innerHTML=html;
+    grand.innerText=grand;
+}
+
+function printBill(){
+    let w=window.open("");
+    w.document.write("<h2>Madhan Super Market</h2><hr>");
+    w.document.write("<table border='1' width='100%'>");
+    w.document.write("<tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr>");
+    let g=0;
+    for(let c in cart){
+        let p=cart[c];
+        let t=p.qty*p.price; g+=t;
+        w.document.write(`<tr>
+            <td>${p.name}</td>
+            <td>${p.qty}</td>
+            <td>${p.price}</td>
+            <td>${t}</td>
+        </tr>`);
+    }
+    w.document.write("</table>");
+    w.document.write(`<h3>Grand Total : ₹${g}</h3>`);
+    w.print();
+}
+
+// SCANNER
+
+Quagga.init({
+    inputStream: {
+        name: "Live",
+        type: "LiveStream",
+        target: document.querySelector("#scanner"),
+        constraints: {
+            facingMode: "environment",
+            width: { min: 640 },
+            height: { min: 480 }
+        }
+    },
+    locate: true,
+    numOfWorkers: navigator.hardwareConcurrency || 4,
+    frequency: 10,
+    decoder: {
+        readers: [
+            "ean_reader",
+            "ean_13_reader",
+            "code_128_reader"
+        ]
+    }
+}, function (err) {
+    if (err) {
+        console.error(err);
+        alert("Camera start aagala");
+        return;
+    }
+    Quagga.start();
+    console.log("Scanner started");
+});
+
+let lastCode = "";
+
+Quagga.onDetected(function (result) {
+    let code = result.codeResult.code;
+
+    // Duplicate scan prevent
+    if (code !== lastCode) {
+        lastCode = code;
+        console.log("Detected:", code);
+        addToCart(code);
+
+        // vibration (mobile)
+        if (navigator.vibrate) navigator.vibrate(200);
+    }
+});
+
+
+renderCart();
+</script>
+
+</body>
+</html>
